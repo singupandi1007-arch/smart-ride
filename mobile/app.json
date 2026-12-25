@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "SmartRide",
+    "slug": "smartride-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#0A192F",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "SmartRide uses your phone GPS to track ride distance for oil change reminders."
+      }
+    },
+    "android": {
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "POST_NOTIFICATIONS"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "SmartRide uses your phone GPS to track ride distance for oil change reminders."
+        }
+      ],
+      "expo-notifications"
+    ]
+  }
+}
