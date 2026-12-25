@@ -21,7 +21,12 @@ const testConnection = async () => {
     conn.release();
     return true;
   } catch (err) {
-    console.error('❌ MySQL connection error:', err);
+    console.error('MYSQL ERROR DETAILS:', {
+      message: err.message,
+      code: err.code,
+      errno: err.errno,
+      sqlState: err.sqlState
+    });
     return false;
   }
 };
