@@ -49,8 +49,15 @@ export default function DashboardPage() {
   };
 
   const getStatusColor = (status) => {
-    if (status === 'Oil Change Due' || status === 'High Temperature Warning') return '#DC2626';
-    if (status === 'Warning' || status === 'Low Pressure' || status === 'High Pressure' || status === 'Upcoming') {
+    if (status === 'Very Low Temperature') return '#2563EB';
+    if (status === 'Oil Change Due' || status === 'Critical Temperature') return '#DC2626';
+    if (
+      status === 'High Temperature Warning' ||
+      status === 'Warning' ||
+      status === 'Low Pressure' ||
+      status === 'High Pressure' ||
+      status === 'Upcoming'
+    ) {
       return '#EA580C';
     }
     return '#16A34A';

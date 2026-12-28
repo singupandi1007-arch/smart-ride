@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
+import { requestNotificationPermission } from '../services/notifications';
 
 const AuthContext = createContext(null);
 
@@ -32,6 +33,7 @@ export const AuthProvider = ({ children }) => {
           const res = await api.get('/auth/me');
           setUser(res.data.user);
           await loadBikes();
+          requestNotificationPermission().catch(() => {});
         }
       } catch {
         localStorage.removeItem('smartride_token');
@@ -47,6 +49,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('smartride_token', res.data.token);
     setUser(res.data.user);
     await loadBikes();
+    requestNotificationPermission().catch(() => {});
     return res.data;
   };
 
@@ -55,6 +58,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('smartride_token', res.data.token);
     setUser(res.data.user);
     await loadBikes();
+    requestNotificationPermission().catch(() => {});
     return res.data;
   };
 

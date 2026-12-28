@@ -26,7 +26,9 @@ CREATE TABLE IF NOT EXISTS bikes (
   oil_change_interval_km DECIMAL(10, 2) NOT NULL DEFAULT 3000.00,
   recommended_front_psi DECIMAL(5, 2) NOT NULL DEFAULT 29.00,
   recommended_rear_psi DECIMAL(5, 2) NOT NULL DEFAULT 33.00,
+  min_engine_temp_c DECIMAL(5, 2) NOT NULL DEFAULT 80.00,
   max_engine_temp_c DECIMAL(5, 2) NOT NULL DEFAULT 105.00,
+  critical_engine_temp_c DECIMAL(5, 2) NOT NULL DEFAULT 120.00,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -108,7 +110,7 @@ CREATE TABLE IF NOT EXISTS engine_temperature_records (
   bike_id INT NOT NULL,
   temperature_c DECIMAL(5, 2) NOT NULL,
   threshold_c DECIMAL(5, 2) NOT NULL,
-  status ENUM('Normal', 'High Temperature Warning') NOT NULL,
+  status ENUM('Very Low Temperature', 'Normal', 'High Temperature Warning', 'Critical Temperature') NOT NULL,
   is_sample_data BOOLEAN NOT NULL DEFAULT FALSE,
   measurement_source VARCHAR(100) NULL DEFAULT 'External Thermometer',
   notes VARCHAR(255) NULL,
@@ -129,8 +131,11 @@ CREATE TABLE IF NOT EXISTS notifications (
     'oil_change_due',
     'low_tyre_pressure',
     'high_tyre_pressure',
-    'high_engine_temperature'
+    'very_low_engine_temperature',
+    'high_engine_temperature',
+    'critical_engine_temperature'
   ) NOT NULL,
+  category VARCHAR(50) NOT NULL DEFAULT 'general',
   severity ENUM('info', 'warning', 'critical') NOT NULL DEFAULT 'info',
   title VARCHAR(180) NOT NULL,
   message TEXT NOT NULL,
@@ -139,4 +144,19 @@ CREATE TABLE IF NOT EXISTS notifications (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   FOREIGN KEY (bike_id) REFERENCES bikes(id) ON DELETE SET NULL,
   INDEX idx_notif_user_read (user_id, is_read)
+);
+
+-- 9. Web Push Subscriptions Table
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  endpoint VARCHAR(512) NOT NULL,
+  p256dh VARCHAR(255) NOT NULL,
+  auth VARCHAR(255) NOT NULL,
+  user_agent VARCHAR(255) NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_user_endpoint (user_id, endpoint),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_push_user (user_id)
 );

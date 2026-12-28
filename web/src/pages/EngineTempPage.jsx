@@ -3,6 +3,13 @@ import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { sendBrowserNotification } from '../services/notifications';
 
+const TEMP_COLOR_MAP = {
+  'Very Low Temperature': '#2563EB',
+  Normal: '#16A34A',
+  'High Temperature Warning': '#EA580C',
+  'Critical Temperature': '#DC2626',
+};
+
 export default function EngineTempPage() {
   const { activeBike } = useAuth();
   const [temperature, setTemperature] = useState('');
@@ -10,6 +17,10 @@ export default function EngineTempPage() {
   const [demoMode, setDemoMode] = useState(false);
   const [records, setRecords] = useState([]);
   const [statusMsg, setStatusMsg] = useState({ type: '', text: '' });
+
+  const minTemp = Number(activeBike?.min_engine_temp_c ?? 80);
+  const maxTemp = Number(activeBike?.max_engine_temp_c ?? 105);
+  const criticalTemp = Number(activeBike?.critical_engine_temp_c ?? 120);
 
   const fetchTemp = useCallback(async () => {
     if (!activeBike) return;
@@ -45,16 +56,30 @@ export default function EngineTempPage() {
         notes: isSample ? 'Demo Sample Mode entry' : notes.trim(),
       });
       const rec = res.data.record;
-      if (rec.status === 'High Temperature Warning') {
-        await sendBrowserNotification(
-          'High Engine Temperature Alert',
-          `${rec.temperature_c}°C exceeds threshold (${rec.threshold_c}°C).`
-        );
+
+      if (res.data.notificationTriggered) {
+        if (rec.status === 'Very Low Temperature') {
+          await sendBrowserNotification(
+            'SmartMoto – Very Low Engine Temperature',
+            `Engine temperature is below ${minTemp}°C. Current reading: ${rec.temperature_c}°C.`,
+            { vibrate: true, tag: `temp-low-${activeBike.id}` }
+          );
+        } else if (rec.status === 'High Temperature Warning' || rec.status === 'Critical Temperature') {
+          await sendBrowserNotification(
+            `SmartMoto – ${rec.status}`,
+            `Engine temperature reading: ${rec.temperature_c}°C (threshold: ${rec.threshold_c}°C).`,
+            { vibrate: true, tag: `temp-high-${activeBike.id}` }
+          );
+        }
       }
+
       setTemperature('');
       setNotes('');
       await fetchTemp();
-      setStatusMsg({ type: 'success', text: `Recorded: ${rec.temperature_c}°C — ${rec.status}` });
+      setStatusMsg({
+        type: rec.status === 'Normal' ? 'success' : 'info',
+        text: `Recorded: ${rec.temperature_c}°C — ${rec.status}`,
+      });
     } catch (err) {
       setStatusMsg({ type: 'error', text: err.response?.data?.error || 'Failed to save temperature.' });
     }
@@ -63,16 +88,22 @@ export default function EngineTempPage() {
   return (
     <div>
       <div className="page-header">
-        <h1 className="page-title">Engine Temperature</h1>
+        <h1 className="page-title">Engine Temperature Monitoring</h1>
       </div>
 
       {statusMsg.text && <div className={`alert-banner alert-${statusMsg.type}`}>{statusMsg.text}</div>}
 
       <div className="card">
         <h3 style={{ color: '#0A192F' }}>Manual Engine Temperature Entry</h3>
-        <p style={{ fontSize: 13, color: '#475569', margin: '4px 0 14px' }}>
-          Threshold: {activeBike?.max_engine_temp_c || 105}°C • Enter reading from external thermometer/IR gun
+        <p style={{ fontSize: 13, color: '#475569', margin: '6px 0 14px' }}>
+          Enter reading from external thermometer / IR gun. Thresholds:
         </p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+          <span className="badge" style={{ background: '#2563EB' }}>&lt; {minTemp}°C: Very Low Temperature</span>
+          <span className="badge" style={{ background: '#16A34A' }}>{minTemp}–{maxTemp}°C: Normal</span>
+          <span className="badge" style={{ background: '#EA580C' }}>{maxTemp}–{criticalTemp}°C: High Warning</span>
+          <span className="badge" style={{ background: '#DC2626' }}>&gt; {criticalTemp}°C: Critical</span>
+        </div>
 
         <div className="form-group">
           <label className="form-label">Engine Temperature (°C)</label>
@@ -102,11 +133,14 @@ export default function EngineTempPage() {
         </div>
 
         {demoMode && (
-          <div style={{ display: 'flex', gap: 12, marginTop: 14 }}>
+          <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
+            <button className="btn" style={{ background: '#2563EB' }} onClick={() => handleSave(65, true)}>
+              Sample Very Low (65°C)
+            </button>
             <button className="btn btn-success" onClick={() => handleSave(86, true)}>
               Sample Normal (86°C)
             </button>
-            <button className="btn btn-danger" onClick={() => handleSave(114, true)}>
+            <button className="btn btn-warning" onClick={() => handleSave(114, true)}>
               Sample High (114°C)
             </button>
           </div>
@@ -122,7 +156,7 @@ export default function EngineTempPage() {
             <div key={r.id} className="history-row">
               <div style={{ fontSize: 14, fontWeight: 600 }}>
                 {r.temperature_c}°C —{' '}
-                <span style={{ color: r.status === 'Normal' ? '#16A34A' : '#DC2626' }}>{r.status}</span>
+                <span style={{ color: TEMP_COLOR_MAP[r.status] || '#0F172A' }}>{r.status}</span>
                 {r.is_sample_data ? ' [DEMO SAMPLE]' : ''}
               </div>
               <div style={{ fontSize: 12, color: '#94A3B8' }}>

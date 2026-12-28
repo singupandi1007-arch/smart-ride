@@ -44,17 +44,29 @@ export default function TyrePressurePage() {
         notes: notes.trim(),
       });
       const rec = res.data.record;
-      if (rec.front_status !== 'Normal' || rec.rear_status !== 'Normal') {
+      const isAbnormal = rec.front_status !== 'Normal' || rec.rear_status !== 'Normal';
+
+      // Vibrate and notify only when abnormal and backend confirmed a new/changed abnormal reading
+      if (isAbnormal && res.data.notificationTriggered) {
+        const isLow = rec.front_status === 'Low Pressure' || rec.rear_status === 'Low Pressure';
+        const title = isLow
+          ? `SmartMoto – Low Tyre Pressure: ${activeBike.bike_name}`
+          : `SmartMoto – High Tyre Pressure: ${activeBike.bike_name}`;
         await sendBrowserNotification(
-          'Tyre Pressure Alert',
-          `Front: ${rec.front_status} (${rec.front_psi} PSI), Rear: ${rec.rear_status} (${rec.rear_psi} PSI)`
+          title,
+          `Front: ${rec.front_psi} PSI (${rec.front_status}), Rear: ${rec.rear_psi} PSI (${rec.rear_status})`,
+          { vibrate: true, tag: `tyre-${activeBike.id}` }
         );
       }
+
       setFrontPsi('');
       setRearPsi('');
       setNotes('');
       await fetchTyre();
-      setStatusMsg({ type: 'success', text: `Saved — Front: ${rec.front_status} | Rear: ${rec.rear_status}` });
+      setStatusMsg({
+        type: isAbnormal ? 'info' : 'success',
+        text: `Saved — Front: ${rec.front_status} | Rear: ${rec.rear_status}`,
+      });
     } catch (err) {
       setStatusMsg({ type: 'error', text: err.response?.data?.error || 'Failed to save tyre pressure.' });
     }

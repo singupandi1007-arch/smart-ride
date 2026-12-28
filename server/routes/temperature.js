@@ -7,6 +7,13 @@ const { createNotification } = require('../utils/notifications');
 const router = express.Router();
 router.use(authMiddleware);
 
+const classifyTemperature = (tempC, minTempC, maxTempC, criticalTempC) => {
+  if (tempC < minTempC) return 'Very Low Temperature';
+  if (tempC <= maxTempC) return 'Normal';
+  if (tempC <= criticalTempC) return 'High Temperature Warning';
+  return 'Critical Temperature';
+};
+
 // GET /api/temperature/bike/:bikeId
 router.get('/bike/:bikeId', async (req, res) => {
   try {
@@ -65,8 +72,21 @@ router.post(
       const bike = bikes[0];
 
       const tempC = Number(temperature_c);
-      const thresholdC = Number(bike.max_engine_temp_c);
-      const status = tempC > thresholdC ? 'High Temperature Warning' : 'Normal';
+      const minTempC = bike.min_engine_temp_c !== undefined ? Number(bike.min_engine_temp_c) : 80;
+      const maxTempC = Number(bike.max_engine_temp_c) || 105;
+      const criticalTempC =
+        bike.critical_engine_temp_c !== undefined ? Number(bike.critical_engine_temp_c) : Math.max(maxTempC + 15, 120);
+
+      const status = classifyTemperature(tempC, minTempC, maxTempC, criticalTempC);
+      const thresholdC = status === 'Very Low Temperature' ? minTempC : status === 'Critical Temperature' ? criticalTempC : maxTempC;
+
+      const [prevRows] = await pool.query(
+        'SELECT temperature_c, status FROM engine_temperature_records WHERE bike_id = ? ORDER BY recorded_at DESC LIMIT 1',
+        [bike_id]
+      );
+      const prev = prevRows[0];
+      const isDuplicateAbnormal =
+        prev && prev.status === status && Number(prev.temperature_c) === tempC;
 
       const [result] = await pool.query(
         `INSERT INTO engine_temperature_records
@@ -84,22 +104,58 @@ router.post(
         ]
       );
 
-      if (status === 'High Temperature Warning') {
-        await createNotification({
-          userId: req.user.id,
-          bikeId: bike.id,
-          type: 'high_engine_temperature',
-          severity: 'critical',
-          title: `High Engine Temperature: ${bike.bike_name}`,
-          message: `Recorded ${tempC}°C (threshold: ${thresholdC}°C)${is_sample_data ? ' [Demo Sample]' : ''}. Allow engine to cool down.`,
-        });
+      let notificationTriggered = false;
+      if (!isDuplicateAbnormal && status !== 'Normal') {
+        const sampleSuffix = is_sample_data ? ' [Demo Sample]' : '';
+        if (status === 'Very Low Temperature') {
+          await createNotification({
+            userId: req.user.id,
+            bikeId: bike.id,
+            type: 'very_low_engine_temperature',
+            category: 'temperature',
+            severity: 'warning',
+            title: 'SmartMoto – Very Low Engine Temperature',
+            message: `Engine temperature is below ${minTempC}°C. Current reading: ${tempC}°C.${sampleSuffix}`,
+            vibrate: true,
+          });
+          notificationTriggered = true;
+        } else if (status === 'High Temperature Warning') {
+          await createNotification({
+            userId: req.user.id,
+            bikeId: bike.id,
+            type: 'high_engine_temperature',
+            category: 'temperature',
+            severity: 'warning',
+            title: `SmartMoto – High Engine Temperature: ${bike.bike_name}`,
+            message: `Recorded ${tempC}°C (threshold: ${maxTempC}°C)${sampleSuffix}. Allow engine to cool down.`,
+            vibrate: true,
+          });
+          notificationTriggered = true;
+        } else if (status === 'Critical Temperature') {
+          await createNotification({
+            userId: req.user.id,
+            bikeId: bike.id,
+            type: 'critical_engine_temperature',
+            category: 'temperature',
+            severity: 'critical',
+            title: `SmartMoto – Critical Engine Temperature: ${bike.bike_name}`,
+            message: `Critical reading ${tempC}°C exceeds ${criticalTempC}°C${sampleSuffix}. Stop riding and cool the engine immediately.`,
+            vibrate: true,
+          });
+          notificationTriggered = true;
+        }
       }
 
       const [record] = await pool.query('SELECT * FROM engine_temperature_records WHERE id = ?', [
         result.insertId,
       ]);
-      res.status(201).json({ message: 'Engine temperature recorded', record: record[0] });
+      res.status(201).json({
+        message: 'Engine temperature recorded',
+        record: record[0],
+        notificationTriggered,
+      });
     } catch (err) {
+      console.error('Temperature record error:', err);
       res.status(500).json({ error: 'Failed to record engine temperature.' });
     }
   }

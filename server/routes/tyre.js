@@ -61,42 +61,69 @@ router.post(
       }
       const bike = bikes[0];
 
-      const frontStatus = evaluateTyreStatus(Number(front_psi), Number(bike.recommended_front_psi));
-      const rearStatus = evaluateTyreStatus(Number(rear_psi), Number(bike.recommended_rear_psi));
+      const frontPsiNum = Number(front_psi);
+      const rearPsiNum = Number(rear_psi);
+      const frontStatus = evaluateTyreStatus(frontPsiNum, Number(bike.recommended_front_psi));
+      const rearStatus = evaluateTyreStatus(rearPsiNum, Number(bike.recommended_rear_psi));
+
+      // Check previous reading to prevent duplicate alerts/vibrations for identical readings
+      const [prevRows] = await pool.query(
+        'SELECT front_psi, rear_psi, front_status, rear_status FROM tyre_pressure_records WHERE bike_id = ? ORDER BY recorded_at DESC LIMIT 1',
+        [bike_id]
+      );
+      const prev = prevRows[0];
+      const isDuplicateReading =
+        prev &&
+        Number(prev.front_psi) === frontPsiNum &&
+        Number(prev.rear_psi) === rearPsiNum &&
+        prev.front_status === frontStatus &&
+        prev.rear_status === rearStatus;
 
       const [result] = await pool.query(
         `INSERT INTO tyre_pressure_records
          (user_id, bike_id, front_psi, rear_psi, front_status, rear_status, notes)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [req.user.id, bike_id, Number(front_psi), Number(rear_psi), frontStatus, rearStatus, notes || null]
+        [req.user.id, bike_id, frontPsiNum, rearPsiNum, frontStatus, rearStatus, notes || null]
       );
 
-      // Trigger notifications if abnormal
-      if (frontStatus === 'Low Pressure' || rearStatus === 'Low Pressure') {
-        await createNotification({
-          userId: req.user.id,
-          bikeId: bike.id,
-          type: 'low_tyre_pressure',
-          severity: 'warning',
-          title: `Low Tyre Pressure: ${bike.bike_name}`,
-          message: `Front: ${front_psi} PSI (${frontStatus}), Rear: ${rear_psi} PSI (${rearStatus}). Recommended: ${bike.recommended_front_psi}/${bike.recommended_rear_psi} PSI.`,
-        });
-      }
-      if (frontStatus === 'High Pressure' || rearStatus === 'High Pressure') {
-        await createNotification({
-          userId: req.user.id,
-          bikeId: bike.id,
-          type: 'high_tyre_pressure',
-          severity: 'warning',
-          title: `High Tyre Pressure: ${bike.bike_name}`,
-          message: `Front: ${front_psi} PSI (${frontStatus}), Rear: ${rear_psi} PSI (${rearStatus}). Recommended: ${bike.recommended_front_psi}/${bike.recommended_rear_psi} PSI.`,
-        });
+      let notificationTriggered = false;
+      if (!isDuplicateReading) {
+        if (frontStatus === 'Low Pressure' || rearStatus === 'Low Pressure') {
+          await createNotification({
+            userId: req.user.id,
+            bikeId: bike.id,
+            type: 'low_tyre_pressure',
+            category: 'tyre',
+            severity: 'warning',
+            title: `SmartMoto – Low Tyre Pressure: ${bike.bike_name}`,
+            message: `Front: ${frontPsiNum} PSI (${frontStatus}), Rear: ${rearPsiNum} PSI (${rearStatus}). Recommended: ${bike.recommended_front_psi}/${bike.recommended_rear_psi} PSI.`,
+            vibrate: true,
+          });
+          notificationTriggered = true;
+        }
+        if (frontStatus === 'High Pressure' || rearStatus === 'High Pressure') {
+          await createNotification({
+            userId: req.user.id,
+            bikeId: bike.id,
+            type: 'high_tyre_pressure',
+            category: 'tyre',
+            severity: 'warning',
+            title: `SmartMoto – High Tyre Pressure: ${bike.bike_name}`,
+            message: `Front: ${frontPsiNum} PSI (${frontStatus}), Rear: ${rearPsiNum} PSI (${rearStatus}). Recommended: ${bike.recommended_front_psi}/${bike.recommended_rear_psi} PSI.`,
+            vibrate: true,
+          });
+          notificationTriggered = true;
+        }
       }
 
       const [record] = await pool.query('SELECT * FROM tyre_pressure_records WHERE id = ?', [
         result.insertId,
       ]);
-      res.status(201).json({ message: 'Tyre pressure recorded', record: record[0] });
+      res.status(201).json({
+        message: 'Tyre pressure recorded',
+        record: record[0],
+        notificationTriggered,
+      });
     } catch (err) {
       res.status(500).json({ error: 'Failed to record tyre pressure.' });
     }

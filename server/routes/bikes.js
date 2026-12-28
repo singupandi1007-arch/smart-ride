@@ -35,7 +35,9 @@ router.post(
       .withMessage('Oil change interval must be at least 100 km'),
     body('recommended_front_psi').optional().isFloat({ min: 10, max: 60 }),
     body('recommended_rear_psi').optional().isFloat({ min: 10, max: 60 }),
+    body('min_engine_temp_c').optional().isFloat({ min: 0, max: 120 }),
     body('max_engine_temp_c').optional().isFloat({ min: 50, max: 200 }),
+    body('critical_engine_temp_c').optional().isFloat({ min: 60, max: 250 }),
   ],
   async (req, res) => {
     const errors = validationResult(req);
@@ -52,7 +54,9 @@ router.post(
       oil_change_interval_km,
       recommended_front_psi = 29,
       recommended_rear_psi = 33,
+      min_engine_temp_c = 80,
       max_engine_temp_c = 105,
+      critical_engine_temp_c = 120,
     } = req.body;
 
     try {
@@ -60,8 +64,8 @@ router.post(
         `INSERT INTO bikes (
           user_id, bike_name, brand, model, registration_number,
           last_oil_change_odometer, current_odometer, oil_change_interval_km,
-          recommended_front_psi, recommended_rear_psi, max_engine_temp_c
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          recommended_front_psi, recommended_rear_psi, min_engine_temp_c, max_engine_temp_c, critical_engine_temp_c
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           req.user.id,
           bike_name,
@@ -73,7 +77,9 @@ router.post(
           Number(oil_change_interval_km),
           Number(recommended_front_psi),
           Number(recommended_rear_psi),
+          Number(min_engine_temp_c),
           Number(max_engine_temp_c),
+          Number(critical_engine_temp_c),
         ]
       );
 
@@ -97,7 +103,9 @@ router.put('/:id', async (req, res) => {
     oil_change_interval_km,
     recommended_front_psi,
     recommended_rear_psi,
+    min_engine_temp_c,
     max_engine_temp_c,
+    critical_engine_temp_c,
   } = req.body;
 
   try {
@@ -114,7 +122,7 @@ router.put('/:id', async (req, res) => {
       `UPDATE bikes SET
         bike_name = ?, brand = ?, model = ?, registration_number = ?,
         oil_change_interval_km = ?, recommended_front_psi = ?,
-        recommended_rear_psi = ?, max_engine_temp_c = ?
+        recommended_rear_psi = ?, min_engine_temp_c = ?, max_engine_temp_c = ?, critical_engine_temp_c = ?
        WHERE id = ? AND user_id = ?`,
       [
         bike_name ?? b.bike_name,
@@ -124,7 +132,9 @@ router.put('/:id', async (req, res) => {
         oil_change_interval_km ?? b.oil_change_interval_km,
         recommended_front_psi ?? b.recommended_front_psi,
         recommended_rear_psi ?? b.recommended_rear_psi,
+        min_engine_temp_c ?? b.min_engine_temp_c,
         max_engine_temp_c ?? b.max_engine_temp_c,
+        critical_engine_temp_c ?? b.critical_engine_temp_c,
         id,
         req.user.id,
       ]
