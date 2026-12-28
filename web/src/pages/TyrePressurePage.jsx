@@ -48,15 +48,19 @@ export default function TyrePressurePage() {
 
       // Vibrate and notify only when abnormal and backend confirmed a new/changed abnormal reading
       if (isAbnormal && res.data.notificationTriggered) {
-        const isLow = rec.front_status === 'Low Pressure' || rec.rear_status === 'Low Pressure';
-        const title = isLow
-          ? `SmartMoto – Low Tyre Pressure: ${activeBike.bike_name}`
-          : `SmartMoto – High Tyre Pressure: ${activeBike.bike_name}`;
-        await sendBrowserNotification(
-          title,
-          `Front: ${rec.front_psi} PSI (${rec.front_status}), Rear: ${rec.rear_psi} PSI (${rec.rear_status})`,
-          { vibrate: true, tag: `tyre-${activeBike.id}` }
-        );
+        try {
+          const isLow = rec.front_status === 'Low Pressure' || rec.rear_status === 'Low Pressure';
+          const title = isLow
+            ? `SmartMoto – Low Tyre Pressure: ${activeBike.bike_name}`
+            : `SmartMoto – High Tyre Pressure: ${activeBike.bike_name}`;
+          await sendBrowserNotification(
+            title,
+            `Front: ${rec.front_psi} PSI (${rec.front_status}), Rear: ${rec.rear_psi} PSI (${rec.rear_status})`,
+            { vibrate: true, tag: `tyre-${activeBike.id}` }
+          );
+        } catch (notifErr) {
+          console.warn('Browser notification warning:', notifErr.message);
+        }
       }
 
       setFrontPsi('');

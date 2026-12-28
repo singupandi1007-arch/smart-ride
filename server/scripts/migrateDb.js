@@ -1,7 +1,7 @@
 require('dotenv').config();
 const { pool } = require('../config/db');
 
-async function migrate() {
+async function migrate({ closePool = false } = {}) {
   const queries = [
     `ALTER TABLE bikes ADD COLUMN min_engine_temp_c DECIMAL(5,2) NOT NULL DEFAULT 80.00 AFTER recommended_rear_psi`,
     `ALTER TABLE bikes ADD COLUMN critical_engine_temp_c DECIMAL(5,2) NOT NULL DEFAULT 120.00 AFTER max_engine_temp_c`,
@@ -26,18 +26,26 @@ async function migrate() {
   for (const q of queries) {
     try {
       await pool.query(q);
-      console.log('Applied:', q.trim().split('\n')[0].slice(0, 72));
     } catch (err) {
       // Ignore duplicate column error (ER_DUP_FIELDNAME 1060)
-      if (err.errno === 1060) {
-        console.log('Already exists:', q.trim().split('\n')[0].slice(0, 72));
-      } else {
+      if (err.errno !== 1060) {
         console.error('Migration error:', err.message);
-        process.exitCode = 1;
       }
     }
   }
-  await pool.end();
+
+  if (closePool) {
+    await pool.end();
+  }
 }
 
-migrate();
+if (require.main === module) {
+  migrate({ closePool: true })
+    .then(() => console.log('✅ Database migration check complete.'))
+    .catch((err) => {
+      console.error('❌ Migration failed:', err.message);
+      process.exit(1);
+    });
+}
+
+module.exports = { migrate };

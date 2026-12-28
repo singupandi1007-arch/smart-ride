@@ -58,18 +58,22 @@ export default function EngineTempPage() {
       const rec = res.data.record;
 
       if (res.data.notificationTriggered) {
-        if (rec.status === 'Very Low Temperature') {
-          await sendBrowserNotification(
-            'SmartMoto – Very Low Engine Temperature',
-            `Engine temperature is below ${minTemp}°C. Current reading: ${rec.temperature_c}°C.`,
-            { vibrate: true, tag: `temp-low-${activeBike.id}` }
-          );
-        } else if (rec.status === 'High Temperature Warning' || rec.status === 'Critical Temperature') {
-          await sendBrowserNotification(
-            `SmartMoto – ${rec.status}`,
-            `Engine temperature reading: ${rec.temperature_c}°C (threshold: ${rec.threshold_c}°C).`,
-            { vibrate: true, tag: `temp-high-${activeBike.id}` }
-          );
+        try {
+          if (rec.status === 'Very Low Temperature') {
+            await sendBrowserNotification(
+              'SmartMoto – Very Low Engine Temperature',
+              `Engine temperature is below ${minTemp}°C. Current reading: ${rec.temperature_c}°C.`,
+              { vibrate: true, tag: `temp-low-${activeBike.id}` }
+            );
+          } else if (rec.status === 'High Temperature Warning' || rec.status === 'Critical Temperature') {
+            await sendBrowserNotification(
+              `SmartMoto – ${rec.status}`,
+              `Engine temperature reading: ${rec.temperature_c}°C (threshold: ${rec.threshold_c}°C).`,
+              { vibrate: true, tag: `temp-high-${activeBike.id}` }
+            );
+          }
+        } catch (notifErr) {
+          console.warn('Browser notification warning:', notifErr.message);
         }
       }
 

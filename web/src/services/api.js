@@ -1,11 +1,20 @@
 import axios from 'axios';
 
-// Uses Vite proxy (/api -> http://localhost:5001/api) in dev, or VITE_API_URL if set.
-export const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+// Normalize VITE_API_URL so both https://host and https://host/api work in production.
+function resolveApiBaseUrl() {
+  const raw = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+  if (!raw) return '/api';
+  if (/^https?:\/\//i.test(raw) && !raw.endsWith('/api')) {
+    return `${raw}/api`;
+  }
+  return raw;
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 10000,
+  timeout: 15000,
   headers: { 'Content-Type': 'application/json' },
 });
 
